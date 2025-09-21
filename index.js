@@ -206,7 +206,7 @@ async function run() {
       }
     })
 
-    // Google recaptcha for sending message
+    // Nodemailer // sending message
     app.post('/contact', async(req, res)=>{
       const {name, email, number, message} = req.body;
       const mailOptions = {
@@ -272,6 +272,45 @@ async function run() {
       ]).toArray();
       const revenue = result.length > 0 ? result[0].total_revenue : 0;
       res.send({users, menuItems, orders, revenue})
+    });
+    app.get('/order-stats', verifyToken, verifyAdmin, async(req, res)=>{
+      const result = await paymentsCollection.aggregate([
+        {
+          $unwind:'$menuItemIds'
+        },
+        {
+          $lookup:{
+            from:'menu',
+            localField:'menuItemIds',
+            foreignField:'_id',
+            as:"menuItems"
+          }
+        },
+        {
+          $unwind: "$menuItems"
+        },
+        {
+          $group:{
+            _id: '$menuItems.category',
+            quantity: {
+              $sum : 1
+            },
+            revenue: {
+              $sum: '$menuItems.price',
+            }
+          }
+        },
+        {
+          $project:{
+            _id: 0,
+            category: '$_id',
+            quantity: '$quantity',
+            revenue: '$revenue'
+          }
+        }
+
+      ]).toArray();
+      res.send(result);
     })
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
